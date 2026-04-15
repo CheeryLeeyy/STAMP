@@ -18,7 +18,7 @@ def regroup(x, record_len):
     split_x = torch.tensor_split(x, cum_sum_len[:-1].cpu())
     return split_x
 
-def get_pairwise_transformation(base_data_dict, max_cav, proj_first):
+def get_pairwise_transformation(base_data_dict, max_cav, proj_first, clean_suffix = ''):
     """
     Get pair-wise transformation matrix accross different agents.
 
@@ -51,7 +51,7 @@ def get_pairwise_transformation(base_data_dict, max_cav, proj_first):
 
         # save all transformation matrix in a list in order first.
         for cav_id, cav_content in base_data_dict.items():
-            lidar_pose = cav_content['params']['lidar_pose']
+            lidar_pose = cav_content['params'][f'lidar_pose{clean_suffix}']
             t_list.append(x_to_world(lidar_pose))  # Twx
 
         for i in range(len(t_list)):
@@ -487,6 +487,15 @@ def rot_and_trans_to_trasnformation_matrix(json_file):
     matrix[3, 3] = 1
 
     return matrix
+
+def matrix_to_pose(matrix):
+    """
+    Convert 4x4 transformation matrix to pose [x, y, z, roll, yaw, pitch] in degrees.
+    Consistent with x_to_world / tfm_to_pose conventions.
+    Used for v2v4real.
+    """
+    matrix = np.array(matrix)
+    return np.array(tfm_to_pose(matrix))
 
 
 def test():

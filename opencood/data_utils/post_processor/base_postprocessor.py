@@ -2,10 +2,6 @@
 # Author: Runsheng Xu <rxx3386@ucla.edu>
 # License: TDG-Attribution-NonCommercial-NoDistrib
 
-# Modifications by Xiangbo Gao <xiangbogaobarry@gmail.com>
-# New License for modifications: MIT License
-
-
 """
 Template for AnchorGenerator
 """
@@ -98,10 +94,8 @@ class BasePostprocessor(object):
         for cav_id, cav_content in data_dict.items():
             # used to project gt bounding box to ego space
             # object_bbx_center is clean.
-            if len(cav_content['transformation_matrix_clean'].shape) > 2:
-                transformation_matrix = torch.inverse(cav_content['transformation_matrix_clean'][agent_idx])
-            else:
-                transformation_matrix = cav_content['transformation_matrix_clean']
+            transformation_matrix = cav_content['transformation_matrix_clean']
+
             object_bbx_center = cav_content['object_bbx_center']
             object_bbx_mask = cav_content['object_bbx_mask']
             object_ids = cav_content['object_ids']
@@ -124,6 +118,26 @@ class BasePostprocessor(object):
         gt_box3d_selected_indices = \
             [object_id_list.index(x) for x in set(object_id_list)]
         gt_box3d_tensor = gt_box3d_list[gt_box3d_selected_indices]
+
+        # IoU-based dedup for datasets with inconsistent object IDs
+        # across CAVs (e.g., V2V4REAL)
+        if gt_box3d_tensor.shape[0] > 1:
+            gt_corners_np = gt_box3d_tensor.cpu().numpy()
+            polygon_list = list(
+                common_utils.convert_format(gt_corners_np))
+            iou_thresh = 0.05
+            keep = [True] * len(polygon_list)
+            for i in range(len(polygon_list)):
+                if not keep[i]:
+                    continue
+                for j in range(i + 1, len(polygon_list)):
+                    if not keep[j]:
+                        continue
+                    iou = common_utils.compute_iou(
+                        polygon_list[i], [polygon_list[j]])
+                    if iou[0] > iou_thresh:
+                        keep[j] = False
+            gt_box3d_tensor = gt_box3d_tensor[keep]
 
         # filter the gt_box to make sure all bbx are in the range. with z dim
         gt_box3d_np = gt_box3d_tensor.cpu().numpy()
@@ -275,6 +289,7 @@ class BasePostprocessor(object):
         object_np = np.zeros((self.params['max_num'], 7))
         mask = np.zeros(self.params['max_num'])
         object_ids = []
+
         for i, (object_id, object_bbx) in enumerate(output_dict.items()):
             object_np[i] = object_bbx[0, :]
             mask[i] = 1

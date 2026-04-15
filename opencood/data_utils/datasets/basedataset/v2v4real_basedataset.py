@@ -13,9 +13,11 @@ import h5py
 import cv2
 from PIL import Image
 import json
+import numpy as  np
 from opencood.data_utils.datasets.basedataset.opv2v_basedataset import OPV2VBaseDataset
 from opencood.utils.common_utils import read_json
 from collections import defaultdict, OrderedDict
+from opencood.utils.transformation_utils import tfm_to_pose, x_to_world
 import opencood.utils.pcd_utils as pcd_utils
 from opencood.hypes_yaml.yaml_utils import load_yaml
 import opencood.utils.pcd_utils as pcd_utils
@@ -81,9 +83,18 @@ class V2V4REALBaseDataset(OPV2VBaseDataset):
                 data[cav_id]['params'] = \
                     load_yaml(cav_content[timestamp_key]['yaml'])
                     
+            lidar_pose_matrix = np.array(data[cav_id]['params']['lidar_pose'])
+            data[cav_id]['params']['lidar_pose'] = np.array(tfm_to_pose(lidar_pose_matrix))
+
             for key in data[cav_id]['params']['vehicles'].keys():
-                data[cav_id]['params']['vehicles'][key]['location'] = \
-                    data[cav_id]['params']['vehicles'][key]['location'] + data[cav_id]['params']['lidar_pose'][:3]
+                veh = data[cav_id]['params']['vehicles'][key]
+                local_pose = veh['location'] + veh['angle']
+                T_world_vehicle = lidar_pose_matrix @ x_to_world(local_pose)
+                world_pose = tfm_to_pose(T_world_vehicle)
+                veh['location'] = [world_pose[0], world_pose[1], world_pose[2]]
+                veh['angle'] = [world_pose[3], world_pose[4], world_pose[5]]
+           
+
             # load camera file: hdf5 is faster than png
             hdf5_file = cav_content[timestamp_key]['cameras'][0].replace("camera0.png", "imgs.hdf5")
 
